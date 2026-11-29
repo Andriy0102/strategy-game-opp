@@ -110,6 +110,7 @@ class Unit:
             return 0
 
         actual_damage = damage if ignore_defense else max(1, damage - self.defense)
+        actual_damage = self.combat_strategy.modify_incoming_damage(actual_damage)
 
         self.health -= actual_damage
         if self.health <= 0:
@@ -126,8 +127,9 @@ class Unit:
             return 0
 
         self.action_points -= cost
-        dealt = target.take_damage(self.attack_power)
-        return dealt if dealt is not None else self.attack_power
+        damage = self.combat_strategy.modify_attack_damage(self.attack_power)
+        dealt = target.take_damage(damage)
+        return dealt if dealt is not None else damage
 
     def reset_turn(self):
         self.action_points = self.speed
