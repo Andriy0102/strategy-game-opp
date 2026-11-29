@@ -175,7 +175,8 @@ class Unit:
             "attack_range": self.attack_range,
             "team": self.team,
             "is_alive": self.is_alive,
-    }
+            "combat_strategy": self.combat_strategy.name,
+        }
 
 
 class Warrior(Unit):
@@ -216,11 +217,12 @@ class Warrior(Unit):
 
         self.action_points -= cost
         if self.rage_active:
-            damage = int(self.attack_power * 1.5)
+            base_damage = int(self.attack_power * 1.5)
             self.rage_active = False
         else:
-            damage = self.attack_power
+            base_damage = self.attack_power
 
+        damage = self.combat_strategy.modify_attack_damage(base_damage)
         dealt = target.take_damage(damage)
         if dealt is None:
             return damage
@@ -265,10 +267,11 @@ class Archer(Unit):
         self.action_points -= cost
         distance = abs(self.x - target.x) + abs(self.y - target.y)
         if distance >= 2:
-            damage = self.attack_power + 5
+            base_damage = self.attack_power + 5
         else:
-            damage = self.attack_power
+            base_damage = self.attack_power
 
+        damage = self.combat_strategy.modify_attack_damage(base_damage)
         dealt = target.take_damage(damage, ignore_defense=True)
         if dealt is None:
             return damage
@@ -312,9 +315,10 @@ class Mage(Unit):
             return 0
 
         self.action_points -= cost
-        dealt = target.take_damage(self.attack_power, ignore_defense=True)
+        damage = self.combat_strategy.modify_attack_damage(self.attack_power)
+        dealt = target.take_damage(damage, ignore_defense=True)
         if dealt is None:
-            return self.attack_power
+            return damage
         return dealt
 
     def special_ability(self, target=None) -> bool:
@@ -419,6 +423,10 @@ def _unit_from_dict(data: dict) -> Unit:
     unit.health = data.get("health", unit.max_health)
     unit.action_points = data.get("action_points", unit.speed)
     unit.is_alive = data.get("is_alive", unit.health > 0)
+
+    strategy_name = data.get("combat_strategy", "Standard")
+    strategy_cls = COMBAT_STRATEGIES.get(strategy_name, StandardCombat)
+    unit.set_combat_strategy(strategy_cls())
 
     if isinstance(unit, Warrior):
         unit.rage_active = data.get("rage_active", False)
