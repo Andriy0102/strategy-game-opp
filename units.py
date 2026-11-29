@@ -569,6 +569,45 @@ class Squad:
         return len(self.get_alive_units()) == 0
 
 
+class UnitFactory(ABC):
+
+    UNIT_COSTS = {
+        "Warrior": 50,
+        "Archer": 45,
+        "Mage": 60,
+        "Scout": 35,
+    }
+
+    def __init__(self, team: str, gold: int = 200, spawn_x: int = 0, spawn_y: int = 0):
+        self.team = team
+        self.gold = gold
+        self.spawn_x = spawn_x
+        self.spawn_y = spawn_y
+
+    def get_unit_cost(self, unit_type: str) -> int:
+        if unit_type not in self.UNIT_COSTS:
+            raise ValueError(f"Невідомий тип юніта: {unit_type}")
+        return self.UNIT_COSTS[unit_type]
+
+    @abstractmethod
+    def create_unit(self, unit_type: str, name: str) -> Unit:
+        pass
+
+    def recruit_unit(self, unit_type: str, name: str) -> Unit:
+        cost = self.get_unit_cost(unit_type)
+        if self.gold < cost:
+            raise ValueError(f"Недостатньо золота для найму {unit_type}: потрібно {cost}, є {self.gold}")
+        self.gold -= cost
+        return self.create_unit(unit_type, name)
+
+    def create_squad(self, squad_name: str, unit_specs: list[tuple[str, str]]) -> Squad:
+        squad = Squad(squad_name)
+        for unit_type, unit_name in unit_specs:
+            unit = self.recruit_unit(unit_type, unit_name)
+            squad.add_unit(unit)
+        return squad
+
+
 if __name__ == "__main__":
     warrior = Unit(name="Андрій", health=100, attack_power=20, speed=5, x=0, y=0 )
     enemy = Unit(name="Ворог", health=40, attack_power=10, speed=3, x=1, y=1 )
