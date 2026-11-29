@@ -25,6 +25,37 @@ class StandardCombat(CombatStrategy):
         return incoming_damage
 
 
+class AggressiveCombat(CombatStrategy):
+    name = "Aggressive"
+
+    def modify_attack_damage(self, base_damage: int) -> int:
+        return int(base_damage * 1.25)
+
+    def modify_incoming_damage(self, incoming_damage: int) -> int:
+        return int(incoming_damage * 1.2)
+
+
+class DefensiveCombat(CombatStrategy):
+    name = "Defensive"
+
+    def modify_attack_damage(self, base_damage: int) -> int:
+        if base_damage <= 0:
+            return 0
+        return max(1, int(base_damage * 0.8))
+
+    def modify_incoming_damage(self, incoming_damage: int) -> int:
+        if incoming_damage <= 0:
+            return 0
+        return max(1, int(incoming_damage * 0.75))
+
+
+COMBAT_STRATEGIES = {
+    "Standard": StandardCombat,
+    "Aggressive": AggressiveCombat,
+    "Defensive": DefensiveCombat,
+}
+
+
 class Unit:
 
     def __init__(
