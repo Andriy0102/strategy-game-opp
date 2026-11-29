@@ -160,6 +160,18 @@ class Unit:
     def special_ability(self, target=None) -> bool:
         return False
 
+    def distance_to(self, target: "Unit") -> int:
+        return abs(self.x - target.x) + abs(self.y - target.y)
+
+    def can_attack(self, target: "Unit") -> bool:
+        if not self.is_alive or not getattr(target, "is_alive", True):
+            return False
+        if self.team == getattr(target, "team", self.team):
+            return False
+        if self.action_points < 2:
+            return False
+        return self.distance_to(target) <= self.attack_range
+
     def to_dict(self) -> dict:
         return {
             "type": self.__class__.__name__,
@@ -542,6 +554,19 @@ class Squad:
             unit = _unit_from_dict(unit_data)
             squad.add_unit(unit)
         return squad
+
+    def set_squad_strategy(self, strategy_cls: type[CombatStrategy]) -> None:
+        for unit in self.get_alive_units():
+            unit.set_combat_strategy(strategy_cls())
+
+    def get_total_attack_power(self) -> int:
+        return sum(
+            u.combat_strategy.modify_attack_damage(u.attack_power)
+            for u in self.get_alive_units()
+        )
+
+    def is_defeated(self) -> bool:
+        return len(self.get_alive_units()) == 0
 
 
 if __name__ == "__main__":
