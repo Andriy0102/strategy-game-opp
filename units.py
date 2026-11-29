@@ -68,7 +68,8 @@ class Unit:
             y: int =0,
             defense: int = 0,
             attack_range: int = 1,
-            team: str = "Good"
+            team: str = "Good",
+            combat_strategy: CombatStrategy | None = None
     ):
         self.name = name
         self.max_health = health
@@ -82,6 +83,11 @@ class Unit:
         self.attack_range = attack_range
         self.team = team
         self.is_alive = True
+        self.combat_strategy = combat_strategy if combat_strategy is not None else StandardCombat()
+
+
+    def set_combat_strategy(self, strategy: CombatStrategy) -> None:
+        self.combat_strategy = strategy
 
     def __del__(self):
         print(f"[Del] Об'єкт юніта '{self.name}' знищено з пам'яті")
