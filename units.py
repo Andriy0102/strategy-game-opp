@@ -1,5 +1,28 @@
 import random
 import json
+from abc import ABC, abstractmethod
+
+
+class CombatStrategy(ABC):
+    name = "Standard"
+
+    @abstractmethod
+    def modify_attack_damage(self, base_damage: int) -> int:
+        pass
+
+    @abstractmethod
+    def modify_incoming_damage(self, incoming_damage: int) -> int:
+        pass
+
+
+class StandardCombat(CombatStrategy):
+    name = "Standard"
+
+    def modify_attack_damage(self, base_damage: int) -> int:
+        return base_damage
+
+    def modify_incoming_damage(self, incoming_damage: int) -> int:
+        return incoming_damage
 
 
 class Unit:
