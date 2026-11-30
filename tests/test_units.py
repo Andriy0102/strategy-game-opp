@@ -1,8 +1,19 @@
 import unittest
-from units import Unit, Squad, Warrior, Archer, Mage, Scout
+from units import (
+    Unit,
+    Squad,
+    Warrior,
+    Archer,
+    Mage,
+    Scout,
+    StandardCombat,
+    AggressiveCombat,
+    DefensiveCombat,
+    GoodBarracks,
+    EvilBarracks,
+)
 import os
 import tempfile
-
 
 class UnitsTest(unittest.TestCase):
     def setUp(self):
@@ -216,6 +227,38 @@ class TestSquadFeatures(unittest.TestCase):
         finally:
             if os.path.exists(temp_path):
                 os.remove(temp_path)
+
+
+class TestDesignPatterns(unittest.TestCase):
+
+    def test_combat_strategies_damage_modifiers(self):
+        attacker = Unit("Атакуючий", health=100, attack_power=20, speed=4)
+        defender = Unit("Захисник", health=100, attack_power=20, speed=4)
+
+        attacker.set_combat_strategy(AggressiveCombat())
+        defender.set_combat_strategy(DefensiveCombat())
+
+        dealt = attacker.attack(defender)
+        self.assertEqual(dealt, 18)
+        self.assertEqual(defender.health, 82)
+
+        defender.set_combat_strategy(AggressiveCombat())
+        dealt_second = attacker.attack(defender)
+        self.assertEqual(dealt_second, 30)
+
+    def test_strategy_serialization_in_squad(self):
+        squad = Squad("Тестовий загін")
+        mage = Mage("Архімаг")
+        mage.set_combat_strategy(DefensiveCombat())
+        squad.add_unit(mage)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            filepath = os.path.join(tmp_dir, "squad_strategy.json")
+            squad.save_to_file(filepath)
+            loaded_squad = Squad.load_from_file(filepath)
+
+        self.assertEqual(len(loaded_squad), 1)
+        self.assertIsInstance(loaded_squad[0].combat_strategy, DefensiveCombat)
 
 
 if __name__ == "__main__":
