@@ -608,6 +608,36 @@ class UnitFactory(ABC):
         return squad
 
 
+class GoodBarracks(UnitFactory):
+
+    def __init__(self, gold: int = 200, spawn_x: int = 0, spawn_y: int = 0):
+        super().__init__(team="Good", gold=gold, spawn_x=spawn_x, spawn_y=spawn_y)
+
+    def create_unit(self, unit_type: str, name: str) -> Unit:
+        self.get_unit_cost(unit_type)
+        unit_cls = UNIT_CLASSES[unit_type]
+        unit = unit_cls(name=name, x=self.spawn_x, y=self.spawn_y, team=self.team)
+        unit.max_health += 10
+        unit.health += 10
+        unit.defense += 1
+        return unit
+
+
+class EvilBarracks(UnitFactory):
+
+    def __init__(self, gold: int = 200, spawn_x: int = 0, spawn_y: int = 0):
+        super().__init__(team="Evil", gold=gold, spawn_x=spawn_x, spawn_y=spawn_y)
+
+    def create_unit(self, unit_type: str, name: str) -> Unit:
+        self.get_unit_cost(unit_type)
+        unit_cls = UNIT_CLASSES[unit_type]
+        unit = unit_cls(name=name, x=self.spawn_x, y=self.spawn_y, team=self.team)
+        unit.attack_power += 3
+        unit.speed += 1
+        unit.action_points = unit.speed
+        return unit
+
+
 if __name__ == "__main__":
     warrior = Unit(name="Андрій", health=100, attack_power=20, speed=5, x=0, y=0 )
     enemy = Unit(name="Ворог", health=40, attack_power=10, speed=3, x=1, y=1 )
