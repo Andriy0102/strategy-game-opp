@@ -1,5 +1,59 @@
 import random
 import json
+from abc import ABC, abstractmethod
+
+
+class CombatStrategy(ABC):
+    name = "Standard"
+
+    @abstractmethod
+    def modify_attack_damage(self, base_damage: int) -> int:
+        pass
+
+    @abstractmethod
+    def modify_incoming_damage(self, incoming_damage: int) -> int:
+        pass
+
+
+class StandardCombat(CombatStrategy):
+    name = "Standard"
+
+    def modify_attack_damage(self, base_damage: int) -> int:
+        return base_damage
+
+    def modify_incoming_damage(self, incoming_damage: int) -> int:
+        return incoming_damage
+
+
+class AggressiveCombat(CombatStrategy):
+    name = "Aggressive"
+
+    def modify_attack_damage(self, base_damage: int) -> int:
+        return int(base_damage * 1.25)
+
+    def modify_incoming_damage(self, incoming_damage: int) -> int:
+        return int(incoming_damage * 1.2)
+
+
+class DefensiveCombat(CombatStrategy):
+    name = "Defensive"
+
+    def modify_attack_damage(self, base_damage: int) -> int:
+        if base_damage <= 0:
+            return 0
+        return max(1, int(base_damage * 0.8))
+
+    def modify_incoming_damage(self, incoming_damage: int) -> int:
+        if incoming_damage <= 0:
+            return 0
+        return max(1, int(incoming_damage * 0.75))
+
+
+COMBAT_STRATEGIES = {
+    "Standard": StandardCombat,
+    "Aggressive": AggressiveCombat,
+    "Defensive": DefensiveCombat,
+}
 
 
 class Unit:
@@ -14,7 +68,8 @@ class Unit:
             y: int =0,
             defense: int = 0,
             attack_range: int = 1,
-            team: str = "Good"
+            team: str = "Good",
+            combat_strategy: CombatStrategy | None = None
     ):
         self.name = name
         self.max_health = health
@@ -28,6 +83,11 @@ class Unit:
         self.attack_range = attack_range
         self.team = team
         self.is_alive = True
+        self.combat_strategy = combat_strategy if combat_strategy is not None else StandardCombat()
+
+
+    def set_combat_strategy(self, strategy: CombatStrategy) -> None:
+        self.combat_strategy = strategy
 
     def __del__(self):
         print(f"[Del] Об'єкт юніта '{self.name}' знищено з пам'яті")
@@ -50,6 +110,7 @@ class Unit:
             return 0
 
         actual_damage = damage if ignore_defense else max(1, damage - self.defense)
+        actual_damage = self.combat_strategy.modify_incoming_damage(actual_damage)
 
         self.health -= actual_damage
         if self.health <= 0:
@@ -66,8 +127,9 @@ class Unit:
             return 0
 
         self.action_points -= cost
-        dealt = target.take_damage(self.attack_power)
-        return dealt if dealt is not None else self.attack_power
+        damage = self.combat_strategy.modify_attack_damage(self.attack_power)
+        dealt = target.take_damage(damage)
+        return dealt if dealt is not None else damage
 
     def reset_turn(self):
         self.action_points = self.speed
@@ -98,6 +160,18 @@ class Unit:
     def special_ability(self, target=None) -> bool:
         return False
 
+    def distance_to(self, target: "Unit") -> int:
+        return abs(self.x - target.x) + abs(self.y - target.y)
+
+    def can_attack(self, target: "Unit") -> bool:
+        if not self.is_alive or not getattr(target, "is_alive", True):
+            return False
+        if self.team == getattr(target, "team", self.team):
+            return False
+        if self.action_points < 2:
+            return False
+        return self.distance_to(target) <= self.attack_range
+
     def to_dict(self) -> dict:
         return {
             "type": self.__class__.__name__,
@@ -113,7 +187,8 @@ class Unit:
             "attack_range": self.attack_range,
             "team": self.team,
             "is_alive": self.is_alive,
-    }
+            "combat_strategy": self.combat_strategy.name,
+        }
 
 
 class Warrior(Unit):
@@ -154,11 +229,12 @@ class Warrior(Unit):
 
         self.action_points -= cost
         if self.rage_active:
-            damage = int(self.attack_power * 1.5)
+            base_damage = int(self.attack_power * 1.5)
             self.rage_active = False
         else:
-            damage = self.attack_power
+            base_damage = self.attack_power
 
+        damage = self.combat_strategy.modify_attack_damage(base_damage)
         dealt = target.take_damage(damage)
         if dealt is None:
             return damage
@@ -203,10 +279,11 @@ class Archer(Unit):
         self.action_points -= cost
         distance = abs(self.x - target.x) + abs(self.y - target.y)
         if distance >= 2:
-            damage = self.attack_power + 5
+            base_damage = self.attack_power + 5
         else:
-            damage = self.attack_power
+            base_damage = self.attack_power
 
+        damage = self.combat_strategy.modify_attack_damage(base_damage)
         dealt = target.take_damage(damage, ignore_defense=True)
         if dealt is None:
             return damage
@@ -250,9 +327,10 @@ class Mage(Unit):
             return 0
 
         self.action_points -= cost
-        dealt = target.take_damage(self.attack_power, ignore_defense=True)
+        damage = self.combat_strategy.modify_attack_damage(self.attack_power)
+        dealt = target.take_damage(damage, ignore_defense=True)
         if dealt is None:
-            return self.attack_power
+            return damage
         return dealt
 
     def special_ability(self, target=None) -> bool:
@@ -357,6 +435,10 @@ def _unit_from_dict(data: dict) -> Unit:
     unit.health = data.get("health", unit.max_health)
     unit.action_points = data.get("action_points", unit.speed)
     unit.is_alive = data.get("is_alive", unit.health > 0)
+
+    strategy_name = data.get("combat_strategy", "Standard")
+    strategy_cls = COMBAT_STRATEGIES.get(strategy_name, StandardCombat)
+    unit.set_combat_strategy(strategy_cls())
 
     if isinstance(unit, Warrior):
         unit.rage_active = data.get("rage_active", False)
@@ -472,6 +554,88 @@ class Squad:
             unit = _unit_from_dict(unit_data)
             squad.add_unit(unit)
         return squad
+
+    def set_squad_strategy(self, strategy_cls: type[CombatStrategy]) -> None:
+        for unit in self.get_alive_units():
+            unit.set_combat_strategy(strategy_cls())
+
+    def get_total_attack_power(self) -> int:
+        return sum(
+            u.combat_strategy.modify_attack_damage(u.attack_power)
+            for u in self.get_alive_units()
+        )
+
+    def is_defeated(self) -> bool:
+        return len(self.get_alive_units()) == 0
+
+
+class UnitFactory(ABC):
+
+    UNIT_COSTS = {
+        "Warrior": 50,
+        "Archer": 45,
+        "Mage": 60,
+        "Scout": 35,
+    }
+
+    def __init__(self, team: str, gold: int = 200, spawn_x: int = 0, spawn_y: int = 0):
+        self.team = team
+        self.gold = gold
+        self.spawn_x = spawn_x
+        self.spawn_y = spawn_y
+
+    def get_unit_cost(self, unit_type: str) -> int:
+        if unit_type not in self.UNIT_COSTS:
+            raise ValueError(f"Невідомий тип юніта: {unit_type}")
+        return self.UNIT_COSTS[unit_type]
+
+    @abstractmethod
+    def create_unit(self, unit_type: str, name: str) -> Unit:
+        pass
+
+    def recruit_unit(self, unit_type: str, name: str) -> Unit:
+        cost = self.get_unit_cost(unit_type)
+        if self.gold < cost:
+            raise ValueError(f"Недостатньо золота для найму {unit_type}: потрібно {cost}, є {self.gold}")
+        self.gold -= cost
+        return self.create_unit(unit_type, name)
+
+    def create_squad(self, squad_name: str, unit_specs: list[tuple[str, str]]) -> Squad:
+        squad = Squad(squad_name)
+        for unit_type, unit_name in unit_specs:
+            unit = self.recruit_unit(unit_type, unit_name)
+            squad.add_unit(unit)
+        return squad
+
+
+class GoodBarracks(UnitFactory):
+
+    def __init__(self, gold: int = 200, spawn_x: int = 0, spawn_y: int = 0):
+        super().__init__(team="Good", gold=gold, spawn_x=spawn_x, spawn_y=spawn_y)
+
+    def create_unit(self, unit_type: str, name: str) -> Unit:
+        self.get_unit_cost(unit_type)
+        unit_cls = UNIT_CLASSES[unit_type]
+        unit = unit_cls(name=name, x=self.spawn_x, y=self.spawn_y, team=self.team)
+        unit.max_health += 10
+        unit.health += 10
+        unit.defense += 1
+        return unit
+
+
+class EvilBarracks(UnitFactory):
+
+    def __init__(self, gold: int = 200, spawn_x: int = 0, spawn_y: int = 0):
+        super().__init__(team="Evil", gold=gold, spawn_x=spawn_x, spawn_y=spawn_y)
+
+    def create_unit(self, unit_type: str, name: str) -> Unit:
+        self.get_unit_cost(unit_type)
+        unit_cls = UNIT_CLASSES[unit_type]
+        unit = unit_cls(name=name, x=self.spawn_x, y=self.spawn_y, team=self.team)
+        unit.attack_power += 3
+        unit.speed += 1
+        unit.action_points = unit.speed
+        return unit
 
 
 if __name__ == "__main__":

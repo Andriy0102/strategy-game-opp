@@ -1,8 +1,19 @@
 import unittest
-from units import Unit, Squad, Warrior, Archer, Mage, Scout
+from units import (
+    Unit,
+    Squad,
+    Warrior,
+    Archer,
+    Mage,
+    Scout,
+    StandardCombat,
+    AggressiveCombat,
+    DefensiveCombat,
+    GoodBarracks,
+    EvilBarracks,
+)
 import os
 import tempfile
-
 
 class UnitsTest(unittest.TestCase):
     def setUp(self):
@@ -216,6 +227,88 @@ class TestSquadFeatures(unittest.TestCase):
         finally:
             if os.path.exists(temp_path):
                 os.remove(temp_path)
+
+
+class TestDesignPatterns(unittest.TestCase):
+
+    def test_combat_strategies_damage_modifiers(self):
+        attacker = Unit("Атакуючий", health=100, attack_power=20, speed=4)
+        defender = Unit("Захисник", health=100, attack_power=20, speed=4)
+
+        attacker.set_combat_strategy(AggressiveCombat())
+        defender.set_combat_strategy(DefensiveCombat())
+
+        dealt = attacker.attack(defender)
+        self.assertEqual(dealt, 18)
+        self.assertEqual(defender.health, 82)
+
+        defender.set_combat_strategy(AggressiveCombat())
+        dealt_second = attacker.attack(defender)
+        self.assertEqual(dealt_second, 30)
+
+    def test_strategy_serialization_in_squad(self):
+        squad = Squad("Тестовий загін")
+        mage = Mage("Архімаг")
+        mage.set_combat_strategy(DefensiveCombat())
+        squad.add_unit(mage)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            filepath = os.path.join(tmp_dir, "squad_strategy.json")
+            squad.save_to_file(filepath)
+            loaded_squad = Squad.load_from_file(filepath)
+
+        self.assertEqual(len(loaded_squad), 1)
+        self.assertIsInstance(loaded_squad[0].combat_strategy, DefensiveCombat)
+
+    def test_can_attack_and_squad_tactics(self):
+        archer = Archer("Олег", x=0, y=0, team="Good")
+        enemy_in_range = Warrior("Ворог 1", x=2, y=1, team="Evil")
+        enemy_far = Warrior("Ворог 2", x=3, y=1, team="Evil")
+        ally = Warrior("Тарас", x=1, y=0, team="Good")
+
+        self.assertTrue(archer.can_attack(enemy_in_range))
+        self.assertFalse(archer.can_attack(enemy_far))
+        self.assertFalse(archer.can_attack(ally))
+
+        squad = Squad("Альфа")
+        squad.add_unit(Warrior("Богдан", attack_power=20))
+        squad.add_unit(Archer("Денис", attack_power=16))
+        self.assertEqual(squad.get_total_attack_power(), 36)
+
+        squad.set_squad_strategy(AggressiveCombat)
+        self.assertEqual(squad.get_total_attack_power(), 45)
+        self.assertFalse(squad.is_defeated())
+
+        for unit in squad.get_alive_units():
+            unit.take_damage(999, ignore_defense=True)
+        self.assertTrue(squad.is_defeated())
+
+    def test_factory_method_barracks(self):
+        good_barracks = GoodBarracks(gold=150, spawn_x=1, spawn_y=2)
+        squad = good_barracks.create_squad("Основний загін", [("Warrior", "Тарас"), ("Mage", "Максим")])
+
+        self.assertEqual(good_barracks.gold, 40)
+        self.assertEqual(len(squad), 2)
+        self.assertEqual(squad[0].team, "Good")
+        self.assertEqual((squad[0].x, squad[0].y), (1, 2))
+        self.assertEqual(squad[0].health, 130)
+        self.assertEqual(squad[0].defense, 6)
+
+        evil_barracks = EvilBarracks(gold=100, spawn_x=8, spawn_y=9)
+        evil_archer = evil_barracks.recruit_unit("Archer", "Ігор")
+
+        self.assertEqual(evil_barracks.gold, 55)
+        self.assertEqual(evil_archer.team, "Evil")
+        self.assertEqual((evil_archer.x, evil_archer.y), (8, 9))
+        self.assertEqual(evil_archer.attack_power, 21)
+        self.assertEqual(evil_archer.speed, 5)
+
+    def test_factory_errors_on_insufficient_gold_and_unknown_type(self):
+        barracks = GoodBarracks(gold=40)
+        with self.assertRaises(ValueError):
+            barracks.recruit_unit("Warrior", "Андрій")
+        with self.assertRaises(ValueError):
+            barracks.recruit_unit("Knight", "Богдан")
 
 
 if __name__ == "__main__":
