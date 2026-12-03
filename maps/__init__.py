@@ -1,26 +1,45 @@
 from .tiles import (
     Terrain,
+    RiverTerrain,
+    ForestTerrain,
     TerrainLibrary,
     Pickup,
+    PickupFactory,
     GoldPickup,
     WeaponPickup,
     HealPickup,
     ItemPickup,
     Tile,
 )
-from .map import Map, Lane, Shop, Base, SpawnPoint
-from .map_editor import MapEditor, MapValidator, MapTheme
-from .storage import Storage
+from .map import TurnObserver, Map, Lane, Shop, Base, SpawnPoint
+from .map_editor import (
+    MapEditor,
+    MapValidator,
+    MapTheme,
+    EditorCommand,
+    SetTileCommand,
+    SetPickupCommand,
+    ApplyThemeCommand,
+    MapBuilder
+)
+from .storage import (
+    MapConverter,
+    Storage,
+)
 
 __all__ = [
     "Terrain",
+    "RiverTerrain",
+    "ForestTerrain",
     "TerrainLibrary",
     "Pickup",
+    "PickupFactory",
     "GoldPickup",
     "WeaponPickup",
     "HealPickup",
     "ItemPickup",
     "Tile",
+    "TurnObserver",
     "Map",
     "Lane",
     "Shop",
@@ -29,5 +48,11 @@ __all__ = [
     "MapEditor",
     "MapValidator",
     "MapTheme",
+    "EditorCommand",
+    "SetTileCommand",
+    "SetPickupCommand",
+    "ApplyThemeCommand",
+    "MapBuilder",
+    "MapConverter",
     "Storage",
 ]
