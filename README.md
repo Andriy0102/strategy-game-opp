@@ -20,4 +20,4 @@
 ![Use Case діаграма гри](use_case_diagram.jpg)
 
 ## Діаграма класів (Class Diagram)
-![Діаграма  класів](Діаграма%20%20класів.png)
+![Діаграма  класів](UML_final.drawio.png)
