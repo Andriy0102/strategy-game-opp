@@ -1,69 +1,5 @@
 from abc import ABC, abstractmethod
 
-class AIController:
-    def __init__(self, difficulty="easy"):
-        if difficulty in ("easy", "medium", "hard"):
-            self._difficulty = difficulty
-        else:
-            self._difficulty = "easy"
-
-        self._turn_count = 0
-        self._behaviors = []
-
-    def add_behavior(self, behavior):
-        expected_class = self.get_behavior_class()
-
-        if not isinstance(behavior, expected_class):
-            raise ValueError(f"Difficulty '{self._difficulty}' requires {expected_class.__name__}")
-        self._behaviors.append(behavior)
-
-    def remove_behavior(self, behavior):
-        if behavior in self._behaviors:
-            self._behaviors.remove(behavior)
-
-    def get_behavior_count(self):
-        return len(self._behaviors)
-
-    def set_difficulty(self, difficulty):
-        if difficulty  not in ("easy", "medium", "hard"):
-            return
-
-        self._difficulty = difficulty
-        behavior_class = self.get_behavior_class()
-        self._behaviors = [behavior_class(behavior.get_unit()) for behavior in self._behaviors]
-
-    def get_difficulty(self):
-        return self._difficulty
-
-    def get_enemy_squad_size(self):
-        if self._difficulty == "easy":
-            return 3
-        elif self._difficulty == "medium":
-            return 5
-        else:
-            return 7
-
-
-    def make_turn(self, enemy_in_range, resource_nearby):
-        self._turn_count += 1
-        actions = []
-        for behavior in self._behaviors:
-            action = behavior.choose_action(enemy_in_range, resource_nearby)
-            actions.append(action)
-        return actions
-
-    def get_turn_count(self):
-        return self._turn_count
-
-    def get_behavior_class(self):
-        if self._difficulty == "easy":
-            return EasyAIBehavior
-        elif self._difficulty == "medium":
-            return MediumAIBehavior
-        else:
-            return HardAIBehavior
-
-
 class AIUnitBehavior(ABC):
     def __init__(self, unit):
         self._unit = unit
@@ -123,3 +59,76 @@ class HardAIBehavior(AIUnitBehavior):
         else:
             self._action = "move"
         return self._action
+
+STRATEGIES = {"easy": EasyAIBehavior, "medium": MediumAIBehavior, "hard": HardAIBehavior}
+
+
+class AIController:
+    def __init__(self, difficulty="easy"):
+
+        if difficulty in STRATEGIES:
+            self._difficulty = difficulty
+        else:
+            self._difficulty = "easy"
+
+        self._strategy_class = STRATEGIES[self._difficulty]
+        self._turn_count = 0
+        self._behaviors = []
+
+    def add_behavior(self, behavior):
+        if not isinstance(behavior, self._strategy_class):
+            raise ValueError(f"Difficulty '{self._difficulty}' requires {self._strategy_class.__name__}")
+        self._behaviors.append(behavior)
+
+    def remove_behavior(self, behavior):
+        if behavior in self._behaviors:
+            self._behaviors.remove(behavior)
+
+    def get_behavior_count(self):
+        return len(self._behaviors)
+
+    def set_strategy(self, strategy_class):
+        if strategy_class not in STRATEGIES.values():
+            raise ValueError("Unknown AI strategy")
+        self._strategy_class = strategy_class
+
+        for difficulty, current_strategy in STRATEGIES.items():
+            if current_strategy is strategy_class:
+                self._difficulty = difficulty
+                break
+
+        self._behaviors = [strategy_class(behavior.get_unit()) for behavior in self._behaviors]
+
+    def get_strategy(self):
+        return self._strategy_class
+
+    def set_difficulty(self, difficulty):
+        if difficulty not in STRATEGIES:
+            return
+
+        self.set_strategy(STRATEGIES[difficulty])
+
+    def get_difficulty(self):
+        return self._difficulty
+
+    def get_enemy_squad_size(self):
+        if self._difficulty == "easy":
+            return 3
+        elif self._difficulty == "medium":
+            return 5
+        else:
+            return 7
+
+    def make_turn(self, enemy_in_range, resource_nearby):
+        self._turn_count += 1
+        actions = []
+        for behavior in self._behaviors:
+            action = behavior.choose_action(enemy_in_range, resource_nearby)
+            actions.append(action)
+        return actions
+
+    def get_turn_count(self):
+        return self._turn_count
+
+    def get_behavior_class(self):
+        return self._strategy_class

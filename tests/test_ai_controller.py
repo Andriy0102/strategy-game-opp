@@ -164,6 +164,37 @@ def test_change_difficulty_changes_behavior():
     actions_after = ai.make_turn(True, False)
     assert actions_after == ["retreat"]
 
+def test_set_strategy():
+    ai = AIController("easy")
+    ai.set_strategy(MediumAIBehavior)
+
+    assert ai.get_strategy() is MediumAIBehavior
+    assert ai.get_difficulty() == "medium"
+
+
+def test_strategy_changes_behavior():
+    ai = AIController("easy")
+    unit = Unit("Soldier", 20, 20, 5)
+    behavior = EasyAIBehavior(unit)
+    ai.add_behavior(behavior)
+
+    action_before = ai.make_turn(True, False)
+    assert action_before == ["attack"]
+
+    ai.set_strategy(MediumAIBehavior)
+    action_after = ai.make_turn(True, False)
+    assert action_after == ["retreat"]
+
+
+def test_invalid_strategy():
+    ai = AIController("easy")
+
+    try:
+        ai.set_strategy(str)
+        assert False
+    except ValueError:
+        assert ai.get_strategy() is EasyAIBehavior
+
 def test_inheritance():
     assert issubclass(EasyAIBehavior, AIUnitBehavior)
     assert issubclass(MediumAIBehavior, AIUnitBehavior)
@@ -188,6 +219,9 @@ test_dead_unit()
 test_polymorphism()
 test_make_turn()
 test_change_difficulty_changes_behavior()
+test_set_strategy()
+test_strategy_changes_behavior()
+test_invalid_strategy()
 test_inheritance()
 
 print("All AI tests passed!")
