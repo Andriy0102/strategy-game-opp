@@ -13,17 +13,29 @@ from maps import (
     HealPickup,
     ItemPickup,
     MapValidator,
+    MapConverter,
     Storage,
+    TurnObserver,
 )
 from units import Unit
 
 
-def make_unit(gold: int = 0, health: int = 50, max_health: int = 100, attack_power: int = 10, speed: int = 2,) -> Unit:
+def make_unit(gold: int = 0, health: int = 50, max_health: int = 100, attack_power: int = 10, speed: int = 2) -> Unit:
     unit = Unit(name="Tester", health=max_health, attack_power=attack_power, speed=speed)
     unit.health = health
     unit.action_points = speed
     unit.gold = gold
     return unit
+
+
+class DummyObserver(TurnObserver):
+    def __init__(self, is_active: bool = True):
+        super().__init__(is_active=is_active)
+        self.turns: list[int] = []
+
+    def on_turn_start(self, game_map: Map, turn_number: int, generator: random.Random | None = None) -> str | None:
+        self.turns.append(turn_number)
+        return f"turn:{turn_number}"
 
 
 class MapTest(unittest.TestCase):
@@ -45,6 +57,10 @@ class MapTest(unittest.TestCase):
         blocked.is_passable = False
         self.assertFalse(self.game_map.can_move_to((1, 1)))
         self.assertFalse(self.game_map.can_move_to((99, 99)))
+
+        with self.assertRaises(ValueError):
+            from maps import Tile
+            self.game_map.set_tile_at(Tile(q=9, r=9))
 
     def test_take_pickup(self):
         tile = self.game_map.get_tile((1, 1))
@@ -75,6 +91,7 @@ class MapTest(unittest.TestCase):
         for neighbor in self.game_map.get_neighbors((1, 1)):
             self.assertTrue(self.game_map.is_valid_position(neighbor))
         self.assertLess(len(self.game_map.get_neighbors((0, 0))), 6)
+        self.assertEqual(self.game_map.get_neighbors((50, 50)), [])
 
     def test_bases_and_lanes(self):
         good_base = Base("Good", (0, 0), (0, 1))
@@ -88,6 +105,14 @@ class MapTest(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             self.game_map.add_base(Base("Third", (1, 1), (1, 2)))
+
+        empty_lane = Lane("Empty")
+        self.assertFalse(empty_lane.is_connected(self.game_map))
+
+        disconnected_lane = Lane("Broken")
+        disconnected_lane.add_tile(self.game_map.get_tile((0, 0)))
+        disconnected_lane.add_tile(self.game_map.get_tile((3, 3)))
+        self.assertFalse(disconnected_lane.is_connected(self.game_map))
 
         lane = Lane("Middle", has_bridge=True)
         first = self.game_map.get_tile((1, 1))
@@ -109,23 +134,32 @@ class MapTest(unittest.TestCase):
                 (HealPickup(name="Heal", heal=25), 50),
             ]
         )
+        with self.assertRaises(ValueError):
+            shop.add_item(GoldPickup(amount=10), -1)
+
+        shop.add_item(GoldPickup(amount=20), 15)
         base = Base("Good", (0, 0), (0, 1), shop=shop)
         unit = make_unit(gold=130, health=50, max_health=100, attack_power=10)
 
         self.assertTrue(base.is_at_spawn((0, 0)))
         self.assertTrue(base.is_at_shop((0, 1)))
         self.assertIsNone(base.buy_item("Heal", (0, 0), unit))
+        self.assertIsNone(base.buy_item("UnknownItem", (0, 1), unit))
 
         self.assertIsNotNone(base.buy_item("Heal", (0, 1), unit))
         self.assertEqual(unit.gold, 80)
         self.assertEqual(unit.health, 75)
+        self.assertEqual(shop.catalog[1][0].heal, 25)
 
         self.assertIsNone(base.buy_item("Axe", (0, 1), unit))
 
-    def test_spawn_points_and_validation(self):
-        point = SpawnPoint(position=(1, 1), item_type="Gold", chance=1.0, respawn_delay=5)
+    def test_spawn_points_observer_and_validation(self):
+        point = SpawnPoint(position=(1, 1), item_type="Gold", chance=1.0, respawn_delay=2)
         self.game_map.add_spawn_point(point)
         self.assertIn(point, self.game_map.spawn_points)
+
+        zero_point = SpawnPoint(position=(3, 0), item_type="Gold", chance=0.0)
+        self.assertIsNone(zero_point.spawn(self.game_map, generator=random.Random(1)))
 
         with self.assertRaises(ValueError):
             SpawnPoint(position=(1, 1), item_type="Gold", chance=1.5)
@@ -135,6 +169,33 @@ class MapTest(unittest.TestCase):
         spawned = point.spawn(self.game_map, generator=random.Random(42))
         self.assertIsInstance(spawned, GoldPickup)
         self.assertEqual(self.game_map.get_tile((1, 1)).pickup, spawned)
+        self.assertIsNone(point.spawn(self.game_map, generator=random.Random(42)))
+
+        unit = make_unit(gold=0)
+        self.game_map.take_pickup((1, 1), unit=unit)
+        self.game_map.notify_turn_start(1, generator=random.Random(42))
+        self.assertEqual(point.cooldown_remaining, 2)
+        self.game_map.notify_turn_start(2, generator=random.Random(42))
+        self.assertEqual(point.cooldown_remaining, 1)
+        self.game_map.notify_turn_start(3, generator=random.Random(42))
+        self.assertIsInstance(self.game_map.get_tile((1, 1)).pickup, GoldPickup)
+
+        obs = DummyObserver(is_active=True)
+        self.game_map.attach_observer(obs)
+        self.game_map.notify_turn_start(4)
+        self.assertEqual(obs.turns_processed, 1)
+        obs.disable()
+        self.game_map.notify_turn_start(5)
+        self.assertEqual(obs.turns_processed, 1)
+        obs.enable()
+        self.game_map.notify_turn_start(6)
+        self.assertEqual(obs.turns_processed, 2)
+        self.game_map.detach_observer(obs)
+        self.game_map.notify_turn_start(7)
+        self.assertEqual(obs.turns_processed, 2)
+
+        self.assertFalse(MapValidator.check_bases(self.game_map))
+        self.assertFalse(MapValidator.check_lanes(self.game_map))
 
         blocked = self.game_map.get_tile((2, 2))
         blocked.is_passable = False
@@ -144,23 +205,31 @@ class MapTest(unittest.TestCase):
     def test_serialization_and_storage(self):
         self.game_map.add_base(Base("Good", (0, 0), (0, 1)))
         self.game_map.add_base(Base("Evil", (3, 3), (3, 2)))
+        self.game_map.get_tile((1, 1)).pickup = WeaponPickup(name="Dagger", bonus=6, value=55)
         lane = Lane("Bottom")
         lane.add_tile(self.game_map.get_tile((0, 3)))
         lane.add_tile(self.game_map.get_tile((1, 3)))
         self.game_map.add_lane(lane)
         self.game_map.add_spawn_point(SpawnPoint(position=(2, 2), item_type="Heal", chance=0.5))
 
+        converter = MapConverter()
+        with self.assertRaises(ValueError):
+            converter.lane_from_dict({"name": "BadLane", "tiles": [[99, 99]]}, self.game_map)
+
+        storage = Storage()
         with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tmp:
             temp_path = tmp.name
 
         try:
-            Storage.save_map_to_file(self.game_map, temp_path)
-            loaded = Storage.load_map_from_file(temp_path)
+            storage.save_map_to_file(self.game_map, temp_path)
+            loaded = storage.load_map_from_file(temp_path)
             self.assertEqual(loaded.width, self.game_map.width)
             self.assertEqual(loaded.height, self.game_map.height)
             self.assertEqual(len(loaded.bases), 2)
             self.assertEqual(len(loaded.lanes), 1)
             self.assertEqual(len(loaded.spawn_points), 1)
+            self.assertIsInstance(loaded.get_tile((1, 1)).pickup, WeaponPickup)
+            self.assertEqual(loaded.get_tile((1, 1)).pickup.bonus, 6)
         finally:
             if os.path.exists(temp_path):
                 os.remove(temp_path)
