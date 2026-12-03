@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from ai.action_executor import AIActionExecutor
 
 class AIUnitBehavior(ABC):
     def __init__(self, unit):
@@ -125,6 +126,23 @@ class AIController:
         for behavior in self._behaviors:
             action = behavior.choose_action(enemy_in_range, resource_nearby)
             actions.append(action)
+        return actions
+
+    def execute_turn(self, game_map, enemies):
+        self._turn_count += 1
+        executor = AIActionExecutor(game_map)
+        actions = []
+
+        for behavior in self._behaviors:
+            unit = behavior.get_unit()
+            target = executor.find_nearest_enemy(unit, enemies)
+            enemy_in_range = (target is not None and executor.can_attack(unit, target))
+            
+            resource_nearby = executor.has_resource_nearby(unit)
+            action = behavior.choose_action(enemy_in_range, resource_nearby)
+            executor.execute(unit, action, target)
+            actions.append(action)
+
         return actions
 
     def get_turn_count(self):
